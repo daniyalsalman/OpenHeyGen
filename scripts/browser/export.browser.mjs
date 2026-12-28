@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { button, choosePresenter, createVideo, expect, test } from './fixtures.mjs';
 
 // A fixed duration makes timing reproducible, even on a machine without a microphone.
@@ -75,8 +76,16 @@ test('a repeated word keeps its layer after a script edit, reload and local expo
   const downloading = page.waitForEvent('download');
   await button(dialog, 'Download').click();
   const download = await downloading;
-  expect(download.suggestedFilename()).toMatch(/\.webm$/);
   expect(await download.failure()).toBeNull();
+  // The recorder prefers MP4 when supported. Check the actual container against the filename.
+  const header = (await readFile(await download.path())).subarray(0, 8);
+  expect(header).toHaveLength(8);
+  if (header.toString('ascii', 4, 8) === 'ftyp') {
+    expect(download.suggestedFilename()).toMatch(/\.mp4$/);
+  } else {
+    expect(header.subarray(0, 4).toString('hex')).toBe('1a45dfa3');
+    expect(download.suggestedFilename()).toMatch(/\.webm$/);
+  }
   await button(dialog, 'Close').click();
   await button(page, 'Project menu').click();
   const captions = page.waitForEvent('download');
@@ -98,7 +107,7 @@ test('a repeated word keeps its layer after a script edit, reload and local expo
   await expect(page).toHaveURL(/#\/watch\//);
   await expect.poll(() => thumbnail.evaluate((video) => video.readyState)).toBe(0);
 
-  // Sample each occurrence of "river" and the final word in the saved WebM.
+  // Sample each occurrence of "river" and the final word in the saved video.
   const player = page.locator('video[controls]');
   await expect.poll(() => player.evaluate((v) => v.readyState)).toBeGreaterThanOrEqual(2);
   const marker = await player.evaluate(async (video) => {
