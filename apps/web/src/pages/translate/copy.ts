@@ -25,7 +25,7 @@ export function translatedCopy(project: Project, language: string, texts: Record
       const script = Object.hasOwn(texts, s.id) ? texts[s.id]! : s.script;
       scene.elements = scene.elements.map((layer) => layerForScript(layer, s.script, script));
       return {
-        ...scene, script, voice: voice ? { ...voice, speed: s.voice?.speed ?? voice.speed, volume: s.voice?.volume ?? voice.volume } : scene.voice,
+        ...scene, script, language, voice: voice ? { ...voice, speed: s.voice?.speed ?? voice.speed, volume: s.voice?.volume ?? voice.volume } : scene.voice,
         audioAssetId: null, take: null,
       };
     }),

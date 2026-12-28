@@ -70,6 +70,7 @@ describe('reviewed translations', () => {
     const copy = reviewedCopy(project, 'French', lines, ['Bonjour.', ' Salut ', 'Aube'], null);
     expect(copy.id).not.toBe(project.id);
     expect(copy.title).toBe('Field notes (French)');
+    expect(copy.scenes[0]!.language).toBe('French');
     expect(copy.scenes[0]!.id).not.toBe(project.scenes[0]!.id);
     expect(copy.scenes[0]!.elements[0]!.id).not.toBe('note');
     expect(copy.scenes[0]!.elements[0]).toMatchObject({ text: 'Salut', cue: { start: 'missing', end: 'missing' }, from: 0.1, to: 0.8 });

@@ -1,5 +1,5 @@
 import { ProviderError, type Avatar, type ProviderAdapter, type SceneTake } from '@openheygen/contracts';
-import { createProject, createScene, sceneInputHash, type BoundProvider } from '@openheygen/studio-core';
+import { createGlossary, createProject, createScene, sceneInputHash, type BoundProvider } from '@openheygen/studio-core';
 import { describe, expect, it } from 'vitest';
 import { costLabel, describeCost, planScenes, runScenes, totalCost, type RowStatus, type ScenePlan } from './generate.ts';
 
@@ -13,6 +13,15 @@ const scene = (script: string) => ({ ...createScene(), script, avatarId: 'a', vo
 const input = (scenes: ReturnType<typeof scene>[], over = {}) => ({ project: { ...createProject(), scenes }, avatars, resolution: '720p' as const, face, voiceFor: () => voice, ...over });
 
 describe('planScenes', () => {
+  it('refreshes only the scene whose pronunciation changed', async () => {
+    const scenes = [scene('Nova'), scene('Hello')];
+    for (const s of scenes) s.take = take(await sceneInputHash(s, '720p', 'f'));
+    const { pronounce } = createGlossary([{ text: 'Nova', say: [{ language: '', text: 'no vah' }], keep: false, translate: [] }]);
+    const plans = await planScenes(input(scenes, { pronounce }));
+    expect(plans.map((p) => p.state)).toEqual(['needed', 'ready']);
+    expect(plans[0]!.pronounce).toBe(pronounce);
+  });
+
   it('keeps current scenes, prices changed ones and blocks broken ones', async () => {
     const done = scene('Done.'); done.take = take(await sceneInputHash(done, '720p', 'f'));
     const changed = { ...scene('New words.'), take: done.take }; const empty = scene(' ');

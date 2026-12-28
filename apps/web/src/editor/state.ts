@@ -27,7 +27,7 @@ const exclusive = <T,>(id: string, fn: () => Promise<T>): Promise<T> =>
   typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request(`ov.project.${id}`, fn) as Promise<T> : fn();
 
 /** What the voice and face are made from. A new take belongs to every undo step that shares these. */
-const takeInputs = (s: Scene) => JSON.stringify([s.script, s.avatarId, s.voice?.providerId, s.voice?.voiceId, s.voice?.speed, s.audioAssetId, s.motionPrompt]);
+const takeInputs = (s: Scene) => JSON.stringify([s.script, s.avatarId, s.voice?.providerId, s.voice?.voiceId, s.voice?.speed, s.audioAssetId, s.motionPrompt, s.language ?? s.voice?.language]);
 
 export async function openProject(store: StudioStore, id: string): Promise<EditorState | null> {
   await closing.get(id);

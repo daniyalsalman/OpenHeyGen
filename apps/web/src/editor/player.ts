@@ -1,6 +1,7 @@
 /** The playhead. Paused, it is a time inside the selected scene. Playing, it follows the core preview. */
 import type { Project } from '@openheygen/contracts';
 import { buildTimeline, createPreview, type PreviewHandle, type StudioStore } from '@openheygen/studio-core';
+import { currentGlossary } from '../pages/glossary/use-glossary.ts';
 
 export interface PlayerSnapshot { /** Seconds from the start of the selected scene. */ time: number; playing: boolean; loading: boolean; /** What you hear in the studio, 0 to 1. The export is not changed. */ volume: number }
 
@@ -62,7 +63,7 @@ export class Player {
           const moved = id !== this.sceneId; this.sceneId = id;
           this.set({ time: Math.max(0, sec - sceneStarts[index]!), playing, ...(playing ? { loading: false } : {}) });
           if (moved) this.onScene(id);
-        });
+        }, currentGlossary().pronounce);
         if (turn !== this.turn) { handle.destroy(); return; }
         this.handle = handle;
       }

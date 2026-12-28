@@ -3,6 +3,7 @@ import { ProviderError, type Progress } from '@openheygen/contracts';
 import { generateScene, renderProject } from '@openheygen/studio-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fileName } from '../pages/common/format.ts';
+import { currentGlossary } from '../pages/glossary/use-glossary.ts';
 import { messageOf } from '../pages/common/use-task.ts';
 import { useApp } from '../services.tsx';
 import type { Editor } from './context.tsx';
@@ -43,9 +44,9 @@ export function useGenerator(ed: Editor): Generator {
       await runScenes(plans, {
         signal, face, onRow: (id, status) => setRows((r) => new Map(r).set(id, status)),
         onTake: ({ scene }, take) => { state.setTake(scene.id, scene, take); void state.flush(); },
-        generate: async ({ scene, voice }, onProgress: (p: Progress & { step: string }) => void) => {
+        generate: async ({ scene, voice, pronounce }, onProgress: (p: Progress & { step: string }) => void) => {
           const old = asked.get(scene.id); if (old) throw new ProviderError(face.adapter.manifest.id, 'unconfirmed', old);
-          return generateScene({ store, scene, voice, talkingPhoto: face, resolution, signal, onProgress, ownerId, ...how });
+          return generateScene({ store, scene, voice, talkingPhoto: face, resolution, signal, onProgress, ownerId, ...(pronounce ? { pronounce } : {}), ...how });
         },
       });
     } finally { setGenerating(false); }
@@ -55,7 +56,7 @@ export function useGenerator(ed: Editor): Generator {
     const { signal } = job.current = new AbortController(); const { project } = state.getSnapshot();
     setExporting({ kind: 'running', fraction: 0 });
     try {
-      const { blob, mimeType, durationSec } = await renderProject({ store, project, signal, onProgress: (fraction) => { if (!signal.aborted) setExporting({ kind: 'running', fraction }); } });
+      const { blob, mimeType, durationSec } = await renderProject({ store, project, signal, pronounce: currentGlossary().pronounce, onProgress: (fraction) => { if (!signal.aborted) setExporting({ kind: 'running', fraction }); } });
       const name = fileName(project.title, mimeType.includes('mp4') ? 'mp4' : 'webm');
       // Real-time work must not be lost because storage is full, so the download is offered either way.
       const saved = await store.addAsset({ kind: 'video', name, blob }).then((asset) => store.exports.put({ id: crypto.randomUUID(), projectId: project.id, title: project.title, assetId: asset.id, mimeType, durationSec, createdAt: Date.now() })).then(() => true, () => false);

@@ -302,8 +302,8 @@ async function loadPlayer({ canvas, project: source, store, hooks, signal = NEVE
 }
 
 /** Scenes that are not generated yet, or changed since, play silently with estimated timing. Drawing starts paused at 0. */
-export async function createPreview(canvas: HTMLCanvasElement, project: Project, store: StudioStore, onTime?: (sec: number, playing: boolean) => void): Promise<PreviewHandle> {
-  const player = await loadPlayer({ canvas, project: await withCurrentTakes(project), store, hooks: { strict: false, ...(onTime ? { onTime } : {}) }, output: (a) => a.destination });
+export async function createPreview(canvas: HTMLCanvasElement, project: Project, store: StudioStore, onTime?: (sec: number, playing: boolean) => void, pronounce?: RenderOptions['pronounce']): Promise<PreviewHandle> {
+  const player = await loadPlayer({ canvas, project: await withCurrentTakes(project, pronounce), store, hooks: { strict: false, ...(onTime ? { onTime } : {}) }, output: (a) => a.destination });
   await player.seek(0);
   return {
     play: () => player.play(), pause: () => player.pause(), seek: (sec) => player.seek(sec), destroy: () => player.destroy(),
@@ -318,7 +318,7 @@ const RECORDING_TYPES = [
 export function pickRecordingType(supported: (type: string) => boolean): string | null { return RECORDING_TYPES.find(supported) ?? null; }
 
 /** Why a project cannot be exported yet, in words for the user. Empty when it is ready. */
-export async function renderProblems(project: Project, store: StudioStore): Promise<string[]> {
+export async function renderProblems(project: Project, store: StudioStore, pronounce?: RenderOptions['pronounce']): Promise<string[]> {
   if (!project.scenes.length) return ['Add a scene first.'];
   const avatars = await store.avatars.list();
   const recordings = (await Promise.all(project.scenes.map((s) => (s.audioAssetId ? store.assets.get(s.audioAssetId) : undefined)))).filter((a) => a !== undefined);
@@ -326,7 +326,7 @@ export async function renderProblems(project: Project, store: StudioStore): Prom
     const blocked = sceneProblems(scene, avatars, recordings).find((p) => p.code === 'no-avatar' || p.code === 'no-consent' || p.code === 'no-recording-consent');
     if (blocked) return `Scene ${i + 1}: ${blocked.message}`;
     if (!scene.take?.segments.length) return `Scene ${i + 1} is not generated yet. Generate it, then export.`;
-    return await isTakeCurrent(scene) ? null : `Scene ${i + 1} changed after it was generated. Generate it again, then export.`;
+    return await isTakeCurrent(scene, pronounce) ? null : `Scene ${i + 1} changed after it was generated. Generate it again, then export.`;
   }));
   return problems.filter((p) => p !== null);
 }
@@ -336,9 +336,9 @@ const recordingType = () => (typeof MediaRecorder === 'undefined' || !HTMLCanvas
 export const canExport = (): boolean => recordingType() !== null;
 
 /** Records the project in real time. Rejects before recording if any scene is not ready. */
-export async function renderProject({ store, project, signal, onProgress }: RenderOptions): Promise<RenderResult> {
+export async function renderProject({ store, project, signal, onProgress, pronounce }: RenderOptions): Promise<RenderResult> {
   throwIfCancelled(signal);
-  const problems = await renderProblems(project, store);
+  const problems = await renderProblems(project, store, pronounce);
   if (problems.length) throw new Error(problems.join(' '));
   const type = recordingType();
   if (!type) throw new Error('This browser cannot record video. Use a current version of Chrome, Edge, Firefox or Safari.');

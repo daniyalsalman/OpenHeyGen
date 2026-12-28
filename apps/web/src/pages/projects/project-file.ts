@@ -3,6 +3,7 @@ import {
   PROJECT_SCHEMA_VERSION, readNotes, type Asset, type AssetKind, type Avatar, type Background, type LayerCue, type Project, type Scene, type SceneElement, type SceneTake, type VoiceChoice,
 } from '@openheygen/contracts';
 import { sceneInputHash, scriptTrack, seenBySource, type StudioStore } from '@openheygen/studio-core';
+import { currentGlossary } from '../glossary/use-glossary.ts';
 import { projectAssetIds, takeInputs } from '../common/projects.ts';
 
 const FORMAT = 'talking-video-project'; const VERSION = 1;
@@ -96,7 +97,8 @@ function readElement(v: unknown, at: string): SceneElement {
 }
 function readVoice(v: unknown, at: string): VoiceChoice {
   const c = obj(v, at);
-  return { providerId: id(c.providerId, at), voiceId: str(c.voiceId, at, 2000), name: str(c.name, at), speed: num(c.speed, at, 0.1, 5), volume: num(c.volume, at, 0, 5) };
+  return { providerId: id(c.providerId, at), voiceId: str(c.voiceId, at, 2000), name: str(c.name, at), speed: num(c.speed, at, 0.1, 5), volume: num(c.volume, at, 0, 5),
+    ...(c.language === undefined ? {} : { language: str(c.language, at, 200) }) };
 }
 const DAY = 86_400;
 function readTake(v: unknown, at: string): SceneTake {
@@ -112,6 +114,7 @@ function readTake(v: unknown, at: string): SceneTake {
 function readScene(v: unknown, at: string): Scene {
   const s = obj(v, at); const l = obj(s.layout, at);
   const scene: Scene = {
+    ...(s.language === undefined ? {} : { language: str(s.language, at, 200) }),
     id: id(s.id, at), script: str(s.script, at, 200_000), avatarId: maybe(s.avatarId, (x) => id(x, at)), voice: maybe(s.voice, (x) => readVoice(x, `${at} voice`)),
     audioAssetId: maybe(s.audioAssetId, (x) => id(x, at)), motionPrompt: str(s.motionPrompt, at, 10_000), background: readBackground(s.background, `${at} background`),
     layout: { mode: oneOf(l.mode, `${at} layout`, ['full', 'circle', 'closeup'] as const), radius: num(l.radius, at, 0, 10_000), x: num(l.x, at, -10, 10), y: num(l.y, at, -10, 10), scale: num(l.scale, at, 0, 100) },
@@ -177,8 +180,9 @@ async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
 }
 /** The hash covers ids, and importing changes those. Carry it over when the take was up to date. */
 async function rehash(before: Scene, after: Scene): Promise<Scene> {
-  const made = await takeInputs(before);
-  return made && after.take ? { ...after, take: { ...after.take, inputHash: await sceneInputHash(seenBySource(after, !after.take.ignoresMotion), made.resolution, made.provider) } } : after;
+  const { pronounce } = currentGlossary();
+  const made = await takeInputs(before, pronounce);
+  return made && after.take ? { ...after, take: { ...after.take, inputHash: await sceneInputHash(seenBySource(after, !after.take.ignoresMotion), made.resolution, made.provider, pronounce) } } : after;
 }
 
 export async function importProject(store: StudioStore, text: string): Promise<{ project: Project; unconfirmed: Avatar[] }> {

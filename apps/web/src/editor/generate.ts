@@ -1,13 +1,15 @@
 /** Decides which scenes need work and runs them one at a time. No React in here. */
 import { ProviderError, type Asset, type Avatar, type Estimate, type Progress, type Project, type Scene, type SceneTake } from '@openheygen/contracts';
-import { estimateScene, sceneInputHash, sceneProblems, seenBySource, usesMotion, type BoundProvider, type SceneProblem } from '@openheygen/studio-core';
+import { estimateScene, sceneInputHash, sceneProblems, seenBySource, usesMotion, type BoundProvider, type SceneProblem, type Pronounce } from '@openheygen/studio-core';
 
 export type Resolution = '480p' | '720p';
 export interface ScenePlan {
+  pronounce?: Pronounce;
   scene: Scene; index: number; state: 'ready' | 'needed' | 'blocked';
   problems: SceneProblem[]; voice: BoundProvider | null; estimate: Estimate | null;
 }
 export interface PlanInput {
+  pronounce?: Pronounce;
   project: Project; avatars: Avatar[]; resolution: Resolution; face: BoundProvider | null;
   /** Stored files, so recordings can be checked. */
   assets?: Asset[] | undefined;
@@ -24,20 +26,21 @@ export function problemsFor(scene: Scene, avatars: Avatar[], voice: BoundProvide
   return found;
 }
 
-export async function planScenes({ project, avatars, resolution, face, voiceFor, assets }: PlanInput): Promise<ScenePlan[]> {
+export async function planScenes({ project, avatars, resolution, face, voiceFor, assets, pronounce }: PlanInput): Promise<ScenePlan[]> {
   return Promise.all(project.scenes.map(async (scene, index): Promise<ScenePlan> => {
+    const input = pronounce ? { pronounce } : {};
     const voice = scene.audioAssetId ? null : voiceFor(scene);
     const problems = problemsFor(scene, avatars, voice, face, assets);
     const length = scene.audioAssetId ? assets?.find((a) => a.id === scene.audioAssetId)?.durationSec : undefined;
     // These also stop an export, so a finished scene is not ready while one is open.
     const unusable = problems.some((p) => p.code === 'no-avatar' || p.code === 'no-consent' || p.code === 'no-recording-consent');
-    if (!unusable && scene.take && face && scene.take.inputHash === await sceneInputHash(seenBySource(scene, usesMotion(face)), resolution, face.adapter.manifest.id)) {
+    if (!unusable && scene.take && face && scene.take.inputHash === await sceneInputHash(seenBySource(scene, usesMotion(face)), resolution, face.adapter.manifest.id, pronounce)) {
       // Finished even if its voice source was disconnected since. The estimate is for making it again, null when that is not possible.
       const redo = !problems.length && (voice || face.adapter.manifest.location !== 'browser');
-      return { scene, index, state: 'ready', problems: [], voice, estimate: redo ? estimateScene(scene, voice, face, resolution, length) : null };
+      return { ...input, scene, index, state: 'ready', problems: [], voice, estimate: redo ? estimateScene(scene, voice, face, resolution, length, pronounce) : null };
     }
-    if (problems.length || !face) return { scene, index, state: 'blocked', problems, voice, estimate: null };
-    return { scene, index, state: 'needed', problems, voice, estimate: estimateScene(scene, voice, face, resolution, length) };
+    if (problems.length || !face) return { ...input, scene, index, state: 'blocked', problems, voice, estimate: null };
+    return { ...input, scene, index, state: 'needed', problems, voice, estimate: estimateScene(scene, voice, face, resolution, length, pronounce) };
   }));
 }
 

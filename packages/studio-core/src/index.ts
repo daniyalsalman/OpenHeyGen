@@ -2,6 +2,7 @@ export type * from './api.ts';
 export { openStore, type DbMigration } from './store.ts';
 export { createProject, createScene, hasConsent, migrateProject, sceneProblems } from './project.ts';
 export { isTakeCurrent, sceneInputHash, seenBySource, takeResolution } from './hash.ts';
+export { createGlossary, type Pronounce } from './glossary.ts';
 export { chunkScript, estimateSpeechSeconds } from './speech.ts';
 export { decodeAudio, encodeWav, padAudio, splitAudio, type DecodeAudio, type DecodedAudio } from './audio.ts';
 export { CancelledError, isCancelled, SceneProblemError } from './errors.ts';

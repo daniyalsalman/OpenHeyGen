@@ -13,6 +13,7 @@ import { draftProject, duplicateProject, isReady, openNew, patchProjects } from 
 import { ASPECTS, Loading, Page, RenameForm, SearchBox, Select } from './common/ui.tsx';
 import { useUndo } from './common/undo.tsx';
 import { useTask } from './common/use-task.ts';
+import { useGlossary } from './glossary/use-glossary.ts';
 import { dragStart, useDrop, type Dragged } from './projects/drag.ts';
 import { FolderRow } from './projects/folder-row.tsx';
 import { addFolder, childrenOf, folderOf, folderPath, folderStore, moveFolder, removeFolder, renameFolder, type Folder } from './projects/folders.ts';
@@ -28,7 +29,8 @@ type Shown = Aspect | 'ready' | 'draft';
 /** Which projects could be exported right now. Missing until it is known. */
 function useReady(projects: Project[] | undefined): Map<string, boolean> {
   const [ready, setReady] = useState(new Map<string, boolean>());
-  useEffect(() => { let live = true; if (projects) void Promise.all(projects.map(async (p) => [p.id, await isReady(p)] as const)).then((r) => { if (live) setReady(new Map(r)); }); return () => { live = false; }; }, [projects]);
+  const { pronounce } = useGlossary();
+  useEffect(() => { let live = true; if (projects) void Promise.all(projects.map(async (p) => [p.id, await isReady(p, pronounce)] as const)).then((r) => { if (live) setReady(new Map(r)); }); return () => { live = false; }; }, [projects, pronounce]);
   return ready;
 }
 

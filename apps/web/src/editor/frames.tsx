@@ -2,6 +2,7 @@
 import { FRAME_SIZE, type Avatar, type Project, type Scene } from '@openheygen/contracts';
 import { assetKey, avatarKey, drawFrame, isTakeCurrent, loadFrameFonts, type FrameImages, type StudioStore } from '@openheygen/studio-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useGlossary } from '../pages/glossary/use-glossary.ts';
 
 async function decode(store: StudioStore, assetId: string): Promise<HTMLImageElement | null> {
   const asset = await store.assets.get(assetId);
@@ -33,16 +34,17 @@ export function useFrameImages(store: StudioStore, project: Project, avatars: Av
   return useMemo(() => ({ get: (key) => cache.current.get(byKey.get(key) ?? '') ?? undefined }), [byKey, version]);
 }
 
-const known = new WeakMap<Scene, boolean>();
 /** The project without out-of-date takes, the same view of it that preview uses, so timings agree. */
 export function useLiveProject(project: Project): Project {
+  const { pronounce } = useGlossary();
+  const known = useMemo(() => new WeakMap<Scene, boolean>(), [pronounce]);
   const [version, setVersion] = useState(0);
   useEffect(() => {
     let live = true; const open = project.scenes.filter((s) => s.take && !known.has(s));
-    if (open.length) void Promise.all(open.map(async (s) => { known.set(s, await isTakeCurrent(s)); })).then(() => { if (live) setVersion((v) => v + 1); });
+    if (open.length) void Promise.all(open.map(async (s) => { known.set(s, await isTakeCurrent(s, pronounce)); })).then(() => { if (live) setVersion((v) => v + 1); });
     return () => { live = false; };
-  }, [project.scenes]);
-  return useMemo(() => (project.scenes.some((s) => s.take && known.get(s) === false) ? { ...project, scenes: project.scenes.map((s) => (known.get(s) === false ? { ...s, take: null } : s)) } : project), [project, version]);
+  }, [project.scenes, known, pronounce]);
+  return useMemo(() => (project.scenes.some((s) => s.take && known.get(s) === false) ? { ...project, scenes: project.scenes.map((s) => (known.get(s) === false ? { ...s, take: null } : s)) } : project), [project, version, known]);
 }
 
 /** One painted frame. Decorative: the button around it carries the name. */

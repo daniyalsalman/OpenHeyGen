@@ -5,6 +5,7 @@ import { Button, IconButton, Notice, Popover, Slider } from '@openheygen/ui-them
 import { AudioLines, Check, Pause, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { SetupNotice, useVoices, voiceChoice } from '../pages/common/sources.tsx';
+import { useGlossary } from '../pages/glossary/use-glossary.ts';
 import { SearchBox } from '../pages/common/ui.tsx';
 import { messageOf, useTask } from '../pages/common/use-task.ts';
 import { useApp } from '../services.tsx';
@@ -28,7 +29,8 @@ const sampleKey = (v: VoiceChoice, text: string) => JSON.stringify([v.providerId
 
 export function VoiceSample({ scene, voice, source, className = 'ed-mini' }: { scene: Scene; voice: VoiceChoice; source: BoundProvider | null; className?: string }) {
   const { toast } = useApp();
-  const text = sampleText(scene.script); const key = sampleKey(voice, text); const stage = source?.adapter.voice;
+  const { pronounce } = useGlossary();
+  const text = sampleText(pronounce({ ...scene, voice })); const key = sampleKey(voice, text); const stage = source?.adapter.voice;
   const playing = usePlaying(key); const { run, busy, error, cancel } = useTask();
   if (!stage || !source) return null;
   const { name, location } = source.adapter.manifest; const cost = stage.estimate({ text, voiceId: voice.voiceId, speed: voice.speed });

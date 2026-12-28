@@ -11,6 +11,7 @@ import { SceneThumb } from './common/scene-thumb.tsx';
 import { DataNote } from './common/sources.tsx';
 import { Loading, SearchBox } from './common/ui.tsx';
 import { progressText, useTask } from './common/use-task.ts';
+import { useGlossary } from './glossary/use-glossary.ts';
 import { LanguagePicker } from './translate/language-picker.tsx';
 import { useTabDraft } from './common/tab-draft.ts';
 import { translationLines } from './translate/copy.ts';
@@ -47,6 +48,7 @@ function Translator({ projectId, targets, onChoose }: { projectId: string; targe
   const [initial] = useState<TranslationDraft>({ languages: targets, includeLayers: false, revision: 0, results: [] });
   const { draft, patch, clear } = useTabDraft('translate.' + projectId, initial, validDraft);
   const { languages, includeLayers, results } = draft;
+  const glossary = useGlossary();
   const review = useRef<HTMLElement>(null);
   const task = useTask();
   const source = app.bound('translate');
@@ -69,17 +71,18 @@ function Translator({ projectId, targets, onChoose }: { projectId: string; targe
   };
   const translate = (manual: boolean) => {
     if (!project || !canStart) return;
-    const stage = source?.adapter.translate;
+    const automatic = manual ? undefined : source?.adapter.translate;
     void task.run(async (ctx) => {
       const next = [...results];
       for (const language of pending) {
-        const texts = manual || !source || !stage
-          ? lines.map(() => '')
-          : (await stage.translate({ texts: lines.map((l) => l.text), targetLanguage: language }, { credentials: source.credentials, ...ctx })).texts;
+        const rules = automatic && glossary.translation(lines.map((l) => l.text), language);
+        const texts = automatic && source && rules
+          ? (await automatic.translate({ texts: rules.input, targetLanguage: language, ...(rules.protectedTerms ? { protectedTerms: true } : {}) }, { credentials: source.credentials, ...ctx })).texts
+          : lines.map(() => '');
         if (ctx.signal.aborted) return;
         if (texts.length !== lines.length || texts.some((s) => typeof s !== 'string')) throw new Error(`The translation to ${language} came back incomplete. Try again.`);
         // Keep completed languages, even when the next request fails or is cancelled.
-        next.push({ language, texts });
+        next.push({ language, texts: rules ? rules.restore(texts) : texts });
         patch({ results: [...next], revision: project.updatedAt });
       }
       requestAnimationFrame(show);

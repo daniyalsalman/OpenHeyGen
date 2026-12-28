@@ -6,7 +6,7 @@ export const FRAME_SIZE: Record<Aspect, { width: number; height: number }> = {
   '16:9': { width: 1280, height: 720 }, '9:16': { width: 720, height: 1280 }, '1:1': { width: 960, height: 960 },
 };
 
-export interface VoiceChoice { providerId: string; voiceId: string; name: string; speed: number; volume: number }
+export interface VoiceChoice { providerId: string; voiceId: string; name: string; speed: number; volume: number; language?: string }
 export type Background = { kind: 'color'; color: string } | { kind: 'image'; assetId: string };
 /** full = photo fills the frame, circle = round cut-out, closeup = zoomed on the face. */
 export interface AvatarLayout { mode: 'full' | 'circle' | 'closeup'; radius: number; x: number; y: number; scale: number }
@@ -46,6 +46,8 @@ export interface SceneTake {
 
 export interface Scene {
   id: string; script: string; avatarId: string | null; voice: VoiceChoice | null;
+  /** Target language of a translated script, even if its voice supports more than one language. */
+  language?: string;
   /** When set, this recording is used and the script is only for captions. */
   audioAssetId: string | null;
   motionPrompt: string; background: Background; layout: AvatarLayout; elements: SceneElement[]; take: SceneTake | null;

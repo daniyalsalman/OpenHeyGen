@@ -7,6 +7,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { projectAssetIds, removeUnusedAssets } from '../pages/common/projects.ts';
+import { termStore } from '../pages/glossary/terms.ts';
 import { AppProvider } from '../services.tsx';
 import { App } from '../shell/app.tsx';
 import { setUpBrowser, sound } from './browser.ts';
@@ -147,6 +148,37 @@ test('a project cannot send its script to a voice source the user did not choose
   await open(`studio/${made.id}`); await one('textarea.ed-text'); await press('Generate');
   await named('dialog p', /"Robin" is not from your chosen voice source/); expect(document.querySelector('dialog')?.textContent).not.toMatch(/Generate 1 scene/);
   expect(document.querySelector('[aria-label="Hear a sample of Robin"]')).toBeNull(); expect(fake.spoken).toEqual([]);
+});
+
+test('studio sends the pronunciation and only regenerates the scene affected by a glossary edit', async () => {
+  localStorage.setItem('ov.settings', JSON.stringify({ sources: { voice: 'cloud', 'talking-photo': 'cloud' } }));
+  sessionStorage.setItem('ov.keys.cloud', '{"apiKey":"k"}');
+  const photo = await store.addAsset({ kind: 'image', name: 'p', blob: new Blob(['photo'], { type: 'image/png' }) });
+  await store.avatars.put({ id: 'a', name: 'Ada', photoAssetId: photo.id, consent: { basis: 'self', attestedAt: 1 }, createdAt: 1 });
+  const made = createProject();
+  const scenes = ['Nova.', 'Welcome.'].map((script) => ({
+    ...made.scenes[0]!, id: crypto.randomUUID(), script, avatarId: 'a',
+    voice: { providerId: 'cloud', voiceId: 'v1', name: 'Robin', speed: 1, volume: 1, language: 'en-US' },
+  }));
+  await store.projects.put({ ...made, scenes });
+  const setRule = (text: string) => termStore.set([{ id: 'nova', text: 'Nova', keep: true, say: [{ id: 'say', text, language: 'English' }], translate: [], createdAt: 1 }]);
+  setRule('No vah');
+  await open(`studio/${made.id}`);
+  await one('textarea.ed-text');
+  await press('Generate');
+  await press('Generate 2 scenes');
+  await named('dialog p', 'Every scene is up to date.');
+  expect(fake.spoken).toEqual(['No vah.', 'Welcome.']);
+  await act(async () => setRule('No va'));
+  await press('Generate 1 scene');
+  await named('dialog p', 'Every scene is up to date.');
+  expect(fake.spoken).toEqual(['No vah.', 'Welcome.', 'No va.']);
+  const saved = await until('updated take', async () => {
+    const p = await store.projects.get(made.id);
+    return p?.scenes[0]?.take && p.scenes[1]?.take && p;
+  });
+  expect(saved.scenes[0]!.take!.words.map((w) => w.text)).toEqual(['Nova.']);
+  expect(saved.scenes[0]!.script).toBe('Nova.');
 });
 
 test('the AI label is on until the user turns it off, and deleting a project deletes everything made for it', async () => {

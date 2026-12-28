@@ -8,6 +8,7 @@ import { useApp, useAssetUrl, useCollection, useProjects } from '../services.tsx
 import { StubButton } from '../stubs/ui.tsx';
 import { CardMenu } from './common/card-menu.tsx';
 import { download, fileName } from './common/format.ts';
+import { currentGlossary } from './glossary/use-glossary.ts';
 import { removeUnusedAssets } from './common/projects.ts';
 import { Loading } from './common/ui.tsx';
 import { useTask } from './common/use-task.ts';
@@ -22,7 +23,7 @@ export default function Watch() {
   useEffect(() => { document.title = `${video?.title ?? 'Watch'} - ${BRAND.name}`; }, [video?.title]);
   if (!videos || removed) return <div className="pg"><Loading label="Opening the video" /></div>;
   if (!video) return <div className="pg"><EmptyState icon={<Film />} title="This video is not in this browser" action={<a className="btn" href="#/videos">Go to exported videos</a>}>It may have been deleted, or exported on another device.</EmptyState></div>;
-  const captions = () => task.run(async () => { const srt = project && buildSrt(await withCurrentTakes(project)); if (!srt) throw new Error('There are no captions yet. Generate the scenes of this project first.'); download(new Blob([srt], { type: 'text/plain' }), fileName(video.title, 'srt')); });
+  const captions = () => task.run(async () => { const srt = project && buildSrt(await withCurrentTakes(project, currentGlossary().pronounce)); if (!srt) throw new Error('There are no captions yet. Generate the scenes of this project first.'); download(new Blob([srt], { type: 'text/plain' }), fileName(video.title, 'srt')); });
   const remove = () => task.run(async () => { setRemoved(true); await store.exports.remove(video.id); await removeUnusedAssets(store, [video.assetId]); toast(`Deleted "${video.title}"`); go('videos'); });
   return <div className="wa"><header className="wa-head"><a className="icon-btn" href="#/videos" aria-label="Back to exported videos" title="Back to exported videos"><ArrowLeft size={18} aria-hidden="true" /></a><h1 title={video.title}>{video.title}</h1>
     {project ? <a className="btn" href={`#/studio/${project.id}`}><Pencil size={16} aria-hidden="true" />Edit video</a> : null}

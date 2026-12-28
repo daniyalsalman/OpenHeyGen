@@ -2,6 +2,7 @@
 import type {
   Asset, AssetKind, Avatar, BrandKit, Estimate, ExportedVideo, Progress, Project, ProviderAdapter, Scene, SceneTake,
 } from '@openheygen/contracts';
+import type { Pronounce } from './glossary.ts';
 
 export interface Collection<T extends { id: string }> {
   list(): Promise<T[]>;
@@ -28,13 +29,14 @@ export interface BoundProvider { adapter: ProviderAdapter; credentials: Record<s
 export interface SceneProblem { code: 'no-avatar' | 'no-consent' | 'no-recording-consent' | 'no-script' | 'no-voice' | 'no-voice-provider' | 'no-animation-provider'; message: string }
 export interface GenerateOptions {
   store: StudioStore; scene: Scene;
+  pronounce?: Pronounce;
   /** null is allowed only when the scene has uploaded audio. */
   voice: BoundProvider | null;
   talkingPhoto: BoundProvider;
   resolution: '480p' | '720p'; signal: AbortSignal;
   onProgress?: (p: Progress & { step: string }) => void;
 }
-export interface RenderOptions { store: StudioStore; project: Project; signal: AbortSignal; onProgress?: (fraction: number) => void }
+export interface RenderOptions { store: StudioStore; project: Project; signal: AbortSignal; pronounce?: Pronounce; onProgress?: (fraction: number) => void }
 export interface RenderResult { blob: Blob; mimeType: string; durationSec: number }
 export interface PreviewHandle { play(): Promise<void>; pause(): void; seek(sec: number): Promise<void>; destroy(): void; readonly durationSec: number }
 
@@ -44,12 +46,12 @@ export interface StudioCore {
   createProject(aspect?: Project['aspect'], title?: string): Project;
   createScene(from?: Scene): Scene;
   /** Changes when, and only when, the generated voice or face would change. */
-  sceneInputHash(scene: Scene, resolution: '480p' | '720p', talkingPhotoProviderId: string): Promise<string>;
+  sceneInputHash(scene: Scene, resolution: '480p' | '720p', talkingPhotoProviderId: string, pronounce?: Pronounce): Promise<string>;
   estimateSpeechSeconds(text: string, speed?: number): number;
   /** Pass the stored files to check recordings too. */
   sceneProblems(scene: Scene, avatars: Avatar[], assets?: Asset[]): SceneProblem[];
   /** recordingSec is the length of the scene's own recording, when known. */
-  estimateScene(scene: Scene, voice: BoundProvider | null, talkingPhoto: BoundProvider, resolution: '480p' | '720p', recordingSec?: number): Estimate;
+  estimateScene(scene: Scene, voice: BoundProvider | null, talkingPhoto: BoundProvider, resolution: '480p' | '720p', recordingSec?: number, pronounce?: Pronounce): Estimate;
   generateScene(options: GenerateOptions): Promise<SceneTake>;
   /** Paint one still frame. Used by the canvas, thumbnails, preview and export, so they always match. */
   drawFrame(ctx: CanvasRenderingContext2D, project: Project, sceneIndex: number, timeSec: number, images: FrameImages): void;
@@ -59,7 +61,7 @@ export interface StudioCore {
   loadFrameImages(project: Project, store: StudioStore): Promise<{ images: Map<string, CanvasImageSource>; missing: string[] }>;
   /** Call before drawFrame, or text is measured with the wrong font. */
   loadFrameFonts(text: string): Promise<void>;
-  createPreview(canvas: HTMLCanvasElement, project: Project, store: StudioStore, onTime?: (sec: number, playing: boolean) => void): Promise<PreviewHandle>;
+  createPreview(canvas: HTMLCanvasElement, project: Project, store: StudioStore, onTime?: (sec: number, playing: boolean) => void, pronounce?: Pronounce): Promise<PreviewHandle>;
   renderProject(options: RenderOptions): Promise<RenderResult>;
   buildSrt(project: Project): string;
   CAPTION_STYLES: CaptionStyle[];

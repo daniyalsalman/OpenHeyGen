@@ -5,6 +5,7 @@ import { decodeAudio as browserDecode, encodeWav, padAudio, splitAudio, type Dec
 import { estimateWords, placeWords } from './captions.ts';
 import { cancellable, SceneProblemError, throwIfCancelled } from './errors.ts';
 import { hashBlob, sceneInputHash, seenBySource, sha256, spokenText } from './hash.ts';
+import type { Pronounce } from './glossary.ts';
 import { hasConsent, sceneProblems } from './project.ts';
 import { chunkScript, estimateSpeechSeconds } from './speech.ts';
 
@@ -33,8 +34,8 @@ const animationStage = (p: BoundProvider): TalkingPhotoStage | null => (p.adapte
 export const usesMotion = (p: BoundProvider): boolean => { const stage = animationStage(p); return !!stage && (stage.usesMotion?.(p.credentials) ?? true); };
 
 /** Speech length is a guess until the voice exists, so aim below the limit. */
-const scriptParts = (scene: Scene, voice: VoiceStage, stage: TalkingPhotoStage | null) =>
-  chunkScript(spokenText(scene), { maxChars: voice.maxChars, maxSeconds: (stage?.maxSeconds ?? Infinity) * 0.9, speed: scene.voice?.speed ?? 1 });
+const scriptParts = (scene: Scene, text: string, voice: VoiceStage, stage: TalkingPhotoStage | null) =>
+  chunkScript(text, { maxChars: voice.maxChars, maxSeconds: (stage?.maxSeconds ?? Infinity) * 0.9, speed: scene.voice?.speed ?? 1 });
 
 export function generationProblems(scene: Scene, avatars: Avatar[], voice: BoundProvider | null, talkingPhoto: BoundProvider): SceneProblem[] {
   const problems = sceneProblems(scene, avatars);
@@ -50,7 +51,7 @@ export function generationProblems(scene: Scene, avatars: Avatar[], voice: Bound
   return problems;
 }
 
-export function estimateScene(scene: Scene, voice: BoundProvider | null, talkingPhoto: BoundProvider, resolution: '480p' | '720p', recordingSec?: number): Estimate {
+export function estimateScene(scene: Scene, voice: BoundProvider | null, talkingPhoto: BoundProvider, resolution: '480p' | '720p', recordingSec?: number, pronounce: Pronounce = spokenText): Estimate {
   const stage = animationStage(talkingPhoto);
   if (scene.audioAssetId) {
     if (!stage) return { usd: 0, note: 'No AI service is used.' };
@@ -61,7 +62,7 @@ export function estimateScene(scene: Scene, voice: BoundProvider | null, talking
   const voiceStage = voice?.adapter.voice;
   if (!voiceStage || !scene.voice) return { usd: null, note: 'Choose a voice to see the cost.' };
   const { voiceId, speed } = scene.voice;
-  const parts = scriptParts(scene, voiceStage, stage);
+  const parts = scriptParts(scene, pronounce(scene), voiceStage, stage);
   if (!parts.length) return { usd: null, note: 'Write a script to see the cost.' };
   const costs = parts.flatMap((text) => [
     voiceStage.estimate({ text, voiceId, speed }),
@@ -87,7 +88,8 @@ export async function generateScene(options: GenerateOptions & GenerateExtras): 
   const photo = await store.assets.get(avatar.photoAssetId);
   if (!photo) throw new Error(`The photo of ${avatar.name} is missing. Add the avatar again.`);
   const motion = usesMotion(talkingPhoto); const seen = seenBySource(scene, motion);
-  const inputHash = await sceneInputHash(seen, resolution, faceId);
+  const speech = scene.audioAssetId ? spokenText(scene) : (options.pronounce ?? spokenText)(scene);
+  const inputHash = await sceneInputHash(seen, resolution, faceId, () => speech);
   // A redo needs new cache keys. The old take identifies the redo, so retrying it finds the parts already made.
   // It stays with the scene, or the next change would quietly bring the old version back.
   const salt = options.fresh && scene.take ? String(scene.take.createdAt) : scene.take?.redo ?? '';
@@ -138,19 +140,25 @@ export async function generateScene(options: GenerateOptions & GenerateExtras): 
     words.push(...estimateWords(scene.script, length));
   } else {
     // All voices come first: they are cheap, and a failure here costs nothing for video.
-    const parts = scriptParts(scene, voice!.adapter.voice!, stage);
+    const parts = scriptParts(scene, speech, voice!.adapter.voice!, stage);
+    const adapted = speech !== spokenText(scene);
     for (const [i, text] of parts.entries()) {
       const step = parts.length > 1 ? `Making the voice, part ${i + 1} of ${parts.length}` : 'Making the voice';
       const from = (i / parts.length) * voiceShare;
       report(step, from);
       const spoken = await cancellable(signal, speak(text, step, from, voiceShare / parts.length));
       clips.push(...await toClips(spoken.asset.id, spoken.asset.blob, spoken.audio));
-      const stamps = placeWords(spoken.asset.words ?? [], spoken.audio.durationSec, length);
-      const source = stamps.length ? 'provider' : 'estimated';
-      wordTiming = i && wordTiming !== source ? 'mixed' : source;
-      words.push(...(stamps.length ? stamps : estimateWords(text, spoken.audio.durationSec, length)));
+      if (!adapted) {
+        const stamps = placeWords(spoken.asset.words ?? [], spoken.audio.durationSec, length);
+        const source = stamps.length ? 'provider' : 'estimated';
+        wordTiming = i && wordTiming !== source ? 'mixed' : source;
+        words.push(...(stamps.length ? stamps : estimateWords(text, spoken.audio.durationSec, length)));
+      }
       length += spoken.audio.durationSec;
     }
+    // Pronunciations can change the word count or cross a chunk boundary. Keep the script's
+    // own words and layer anchors instead of showing the provider's phonetic spelling.
+    if (adapted) words.push(...estimateWords(scene.script, length));
   }
 
   const segments: TakeSegment[] = [];

@@ -5,6 +5,7 @@ import { Button, Chip, Modal, Notice, ProgressBar, Segmented } from '@openheygen
 import { Check, Download, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { download, plural } from '../pages/common/format.ts';
+import { useGlossary } from '../pages/glossary/use-glossary.ts';
 import { useLicences } from '../pages/common/sources.tsx';
 import { messageOf } from '../pages/common/use-task.ts';
 import { useApp } from '../services.tsx';
@@ -19,15 +20,16 @@ export function GenerateModal({ open, onClose, generator }: { open: boolean; onC
 }
 
 function usePlans(): { plans: ScenePlan[] | null; exportable: boolean; error: string | null } {
+  const { pronounce } = useGlossary();
   const { project, avatars, assets, resolution, face, voiceFor } = useEditor(); const { settings } = useApp();
   const [result, setResult] = useState<{ plans: ScenePlan[] | null; exportable: boolean; error: string | null }>({ plans: null, exportable: false, error: null });
   useEffect(() => {
     let live = true;
-    Promise.all([planScenes({ project, avatars, assets, resolution, face, voiceFor }), Promise.all(project.scenes.map(isTakeCurrent))])
+    Promise.all([planScenes({ project, avatars, assets, resolution, face, voiceFor, pronounce }), Promise.all(project.scenes.map((s) => isTakeCurrent(s, pronounce)))])
       .then(([plans, current]) => { if (live) setResult({ plans, exportable: current.every(Boolean), error: null }); }, (e: unknown) => { if (live) setResult({ plans: null, exportable: false, error: messageOf(e) }); });
     return () => { live = false; };
     // voiceFor and face are new on every render. The settings they come from are not.
-  }, [project, avatars, assets, resolution, settings, face?.adapter]);
+  }, [project, avatars, assets, resolution, settings, face?.adapter, pronounce]);
   return result;
 }
 
@@ -76,6 +78,8 @@ function PlanRow({ plan, status, busy, onRun, onFix }: { plan: ScenePlan; status
     <span className="ed-badge">{index + 1}</span>
     <div className="ed-grow">
       <p className="ed-clip">{words || (scene.audioAssetId ? 'Recording' : 'No script yet')}</p>
+      {!scene.audioAssetId && plan.pronounce && plan.pronounce(scene) !== scene.script.replace(/\r\n?/g, '\n').trim()
+        ? <p className="small muted">Uses glossary pronunciations. Caption timing is estimated.</p> : null}
       {running ? <><p className="small muted" role="status">{running.step}</p><ProgressBar value={running.fraction ?? 0} label={`Scene ${index + 1} progress`} /></> : null}
       {failed ? <p className="small ed-bad" role="alert">{failed.message}</p> : null}
       {cancelled ? <p className="small ed-problem" role="status">{cancelled.message}</p> : null}

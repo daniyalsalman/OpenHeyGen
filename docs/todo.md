@@ -205,14 +205,6 @@ Turns a project into a template that you can start from again.
 - Can run in the browser
 - Start in [apps/web/src/pages/templates-data.ts](../apps/web/src/pages/templates-data.ts), id `create-template`
 
-### Use the glossary in videos
-
-Says and translates your terms the way they are written here, in every video.
-
-- Needs: The terms have to go along with the text to the voice and translation sources, and they have to count in the scene hash so that a change is noticed.
-- Can run in the browser
-- Start in [packages/studio-core/src/generate.ts](../packages/studio-core/src/generate.ts), id `glossary-use`
-
 ### Hear a pronunciation
 
 Plays the term in a sentence with a voice you choose.

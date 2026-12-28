@@ -2,13 +2,14 @@
 import type { Project, TakeSegment } from '@openheygen/contracts';
 import { sceneDuration } from './captions.ts';
 import { isTakeCurrent } from './hash.ts';
+import type { Pronounce } from './glossary.ts';
 
 export interface Clip { sceneIndex: number; /** Seconds from the start of the scene and of the project. */ inScene: number; start: number; duration: number; segment: TakeSegment | null }
 export interface Timeline { clips: Clip[]; sceneStarts: number[]; duration: number }
 
 /** The same project with out-of-date takes removed, so old voices are never shown as finished. */
-export async function withCurrentTakes(project: Project): Promise<Project> {
-  const scenes = await Promise.all(project.scenes.map(async (s) => (!s.take || await isTakeCurrent(s) ? s : { ...s, take: null })));
+export async function withCurrentTakes(project: Project, pronounce?: Pronounce): Promise<Project> {
+  const scenes = await Promise.all(project.scenes.map(async (s) => (!s.take || await isTakeCurrent(s, pronounce) ? s : { ...s, take: null })));
   return { ...project, scenes };
 }
 

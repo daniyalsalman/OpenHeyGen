@@ -1,6 +1,7 @@
 import type { Aspect, Project, Scene, VoiceChoice } from '@openheygen/contracts';
 import { createProject, createScene, hasConsent, takeResolution, type StudioStore } from '@openheygen/studio-core';
 import { go } from '../../router.ts';
+import { currentGlossary } from '../glossary/use-glossary.ts';
 import type { Settings } from '../../settings.ts';
 
 export interface Draft { title?: string; aspect?: Aspect; scripts?: string[]; avatarId?: string | null; voice?: VoiceChoice | null }
@@ -56,12 +57,12 @@ export async function deleteForEver(store: StudioStore, ids: string[]): Promise<
 }
 export interface TakeInputs { resolution: Settings['resolution']; provider: string }
 /** The settings a take was made with, or null when the scene has changed since. */
-export async function takeInputs(scene: Scene): Promise<TakeInputs | null> {
+export async function takeInputs(scene: Scene, pronounce = currentGlossary().pronounce): Promise<TakeInputs | null> {
   if (!scene.take) return null;
-  const resolution = await takeResolution(scene);
+  const resolution = await takeResolution(scene, pronounce);
   return resolution && { resolution, provider: scene.take.talkingPhotoProviderId ?? '' };
 }
 /** Ready = every scene has a finished take that still matches it, so the project can be exported. */
-export async function isReady(p: Project): Promise<boolean> {
-  return p.scenes.length > 0 && (await Promise.all(p.scenes.map(takeInputs))).every(Boolean);
+export async function isReady(p: Project, pronounce = currentGlossary().pronounce): Promise<boolean> {
+  return p.scenes.length > 0 && (await Promise.all(p.scenes.map((s) => takeInputs(s, pronounce)))).every(Boolean);
 }

@@ -100,6 +100,27 @@ test('batch mode names a script it cannot save, and saves nothing', async () => 
   await press('Save as projects'); await until('the reason', () => document.body.textContent!.includes('Script 2 has no avatar.')); expect(await store.projects.list()).toHaveLength(0);
 });
 
+test('automatic translation restores glossary terms before review and keeps the target language', async () => {
+  localStorage.setItem('ov.settings', JSON.stringify({ sources: { translate: 'cloud' } }));
+  sessionStorage.setItem('ov.keys.cloud', '{"apiKey":"k"}');
+  localStorage.setItem('ov.glossary', JSON.stringify([
+    { id: 'a', text: 'Hello', translate: [{ id: 'fr', language: 'French', text: 'Bonjour' }] },
+    { id: 'b', text: 'Nova', keep: true },
+  ]));
+  const project = draftProject({ title: 'Intro', scripts: ['Hello Nova.'] });
+  await store.projects.put(project);
+  await open(`translate?project=${project.id}`);
+  await press('Translate to: Choose languages');
+  await click(await until('French', () => [...document.querySelectorAll('.tr-langs label')].find((l) => l.textContent === 'French')?.querySelector('input')));
+  await press('Translate 1 scene');
+  const reviewed = await until('translated script', () => document.querySelector<HTMLTextAreaElement>('.tr textarea'));
+  expect(reviewed.value).toBe('French: Bonjour Nova.');
+  await press('Create translated copy');
+  const copy = await until('translated copy', async () => (await store.projects.list()).find((p) => p.id !== project.id));
+  expect(copy.scenes[0]).toMatchObject({ script: 'French: Bonjour Nova.', language: 'French' });
+  expect((await store.projects.get(project.id))!.scenes[0]!.script).toBe('Hello Nova.');
+});
+
 test('a slider is called by its label and says its value the way it is shown', async () => {
   const { id } = await add('One'); await open(`studio/${id}`); await press('Preview volume, 100%');
   const slider = await until('the slider', () => document.querySelector('input[type=range][aria-label="Preview volume"]')); expect(slider.getAttribute('aria-valuetext')).toBe('100%');
